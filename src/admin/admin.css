@@ -70,13 +70,21 @@
 .admin-thumb-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.65rem; margin-top: 0.9rem; }
 @media (min-width: 560px) { .admin-thumb-grid { grid-template-columns: repeat(3, 1fr); } }
 
-.admin-thumb { position: relative; border: 1px solid var(--linea); border-radius: 10px; overflow: hidden; background: var(--panel2); cursor: grab; user-select: none; }
+.admin-thumb { position: relative; border: 1px solid var(--linea); border-radius: 10px; overflow: hidden; background: var(--panel2); cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform 0.15s, opacity 0.15s; }
 .admin-thumb.is-cover { border-color: var(--rosso); border-width: 2px; }
-.admin-thumb img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
-.admin-thumb.is-dragging { opacity: 0.4; }
-.admin-thumb-bar { position: absolute; inset: auto 0 0 0; display: flex; justify-content: space-between; gap: 0.25rem; padding: 0.3rem; background: rgba(7,7,7,0.75); }
-.admin-thumb-bar button { background: none; border: none; color: #fff; font-size: 0.7rem; cursor: pointer; padding: 0.1rem 0.3rem; }
+.admin-thumb img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; pointer-events: none; -webkit-user-drag: none; }
+.admin-thumb.is-pressing { transform: scale(0.97); }
+.admin-thumb.is-dragging { opacity: 0.35; border-style: dashed; }
+.admin-thumb-ghost { position: fixed; top: 0; left: 0; z-index: 200; pointer-events: none; opacity: 0.95; box-shadow: 0 12px 30px rgba(0,0,0,0.55); border-color: var(--rosso); cursor: grabbing; transition: none; }
+body.admin-sorting, body.admin-sorting * { cursor: grabbing !important; }
+.admin-thumb-bar { position: absolute; inset: auto 0 0 0; display: flex; justify-content: space-between; align-items: center; gap: 0.25rem; padding: 0.25rem; background: rgba(7,7,7,0.75); }
+.admin-thumb-bar button { background: none; border: none; color: #fff; font-size: 0.75rem; cursor: pointer; padding: 0.25rem 0.4rem; min-height: 28px; }
+.admin-thumb-move { display: flex; gap: 0.15rem; }
+.admin-thumb-move button { font-size: 1.1rem; line-height: 1; min-width: 32px; border-radius: 6px; background: rgba(255,255,255,0.12); }
+.admin-thumb-bar button:disabled { opacity: 0.3; cursor: default; }
 .admin-thumb-badge { position: absolute; top: 0.3rem; left: 0.3rem; background: var(--rosso); color: #fff; font-size: 0.62rem; padding: 0.1rem 0.4rem; border-radius: 999px; text-transform: uppercase; }
+.admin-thumb:not(.is-cover) .admin-thumb-badge { display: none; }
+.admin-thumb-hint { margin-top: 0.6rem; font-size: 0.78rem; }
 .admin-progress { height: 3px; background: var(--linea); margin-top: 0.3rem; border-radius: 3px; overflow: hidden; }
 .admin-progress > div { height: 100%; background: var(--rosso); transition: width 0.15s; }
 

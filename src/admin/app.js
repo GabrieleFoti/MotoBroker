@@ -416,7 +416,10 @@ function hasUploading(d) {
 
 function renderUploader(d) {
   const container = el('div', {});
-  let dragIndex = null;
+  // stato del trascinamento (vedi onPointerDown più sotto); dichiarato qui perché renderGrid lo legge subito
+  let drag = null;
+  let pressTimer = null;
+  let press = null;
 
   const fileInput = el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: (e) => { addFiles(e.target.files); e.target.value = ''; } });
   const dropzone = el('div', {
@@ -428,47 +431,185 @@ function renderUploader(d) {
   }, 'Scatta o seleziona le foto, oppure trascinale qui', fileInput);
 
   const grid = el('div', { class: 'admin-thumb-grid' });
+  // Listener registrato fin dall'inizio (non durante il gesto): così i browser mobili lo considerano
+  // al touchstart e preventDefault blocca davvero lo scorrimento della pagina mentre si trascina.
+  grid.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });
+  const hint = el('p', { class: 'admin-muted admin-thumb-hint' },
+    'Per cambiare l\'ordine trascina una foto nella nuova posizione (da telefono: tieni premuto un attimo, poi trascina), oppure usa le frecce ‹ ›. La prima è la copertina.');
 
   container.appendChild(dropzone);
   container.appendChild(grid);
+  container.appendChild(hint);
   renderGrid();
   return container;
 
   function renderGrid() {
+    // Se un upload finisce mentre si sta trascinando, il ridisegno aspetta la fine del trascinamento.
+    if (drag) return; // finishDrag ridisegna comunque
     grid.replaceChildren();
+    hint.hidden = d.photos.length < 2;
     d.photos.forEach((p, i) => {
-      const thumb = el('div', {
-        class: 'admin-thumb' + (i === 0 ? ' is-cover' : ''),
-        draggable: !p.uploading,
-        ondragstart: () => { dragIndex = i; },
-        ondragover: (e) => e.preventDefault(),
-        ondrop: () => { reorder(dragIndex, i); dragIndex = null; },
-      });
-      if (p.previewUrl) thumb.appendChild(el('img', { src: p.previewUrl, alt: '' }));
+      const thumb = el('div', { class: 'admin-thumb' + (i === 0 ? ' is-cover' : ''), 'data-uid': p.uid });
+      thumb._photo = p;
+      if (p.previewUrl) thumb.appendChild(el('img', { src: p.previewUrl, alt: '', draggable: 'false' }));
       else thumb.appendChild(el('div', { style: 'aspect-ratio:4/3;background:var(--panel2)' }));
-      if (i === 0) thumb.appendChild(el('span', { class: 'admin-thumb-badge' }, 'Copertina'));
+      thumb.appendChild(el('span', { class: 'admin-thumb-badge' }, 'Copertina'));
       if (p.uploading) {
-        const bar = el('div', { class: 'admin-progress', style: 'position:absolute;left:4px;right:4px;bottom:26px' });
+        const bar = el('div', { class: 'admin-progress', style: 'position:absolute;left:4px;right:4px;bottom:34px' });
         bar.appendChild(el('div', { style: `width:${p.progress}%` }));
         thumb.appendChild(bar);
       }
       if (p.error) thumb.appendChild(el('p', { class: 'admin-error', style: 'position:absolute;top:2px;left:2px;right:2px;font-size:0.65rem' }, p.error));
+      const last = i === d.photos.length - 1;
       thumb.appendChild(
         el('div', { class: 'admin-thumb-bar' },
+          el('div', { class: 'admin-thumb-move' },
+            el('button', { type: 'button', 'aria-label': 'Sposta prima', title: 'Sposta prima', disabled: i === 0, onclick: () => moveBy(p.uid, -1) }, '‹'),
+            el('button', { type: 'button', 'aria-label': 'Sposta dopo', title: 'Sposta dopo', disabled: last, onclick: () => moveBy(p.uid, 1) }, '›')
+          ),
           el('button', { type: 'button', onclick: () => { removeImage(p.uid); } }, 'Rimuovi')
         )
       );
+      thumb.addEventListener('pointerdown', onPointerDown);
+      thumb.addEventListener('contextmenu', (e) => { if (drag || pressTimer) e.preventDefault(); });
       grid.appendChild(thumb);
     });
   }
 
-  function reorder(from, to) {
-    if (from === null || from === to) return;
+  function moveBy(uid, delta) {
+    const from = d.photos.findIndex((p) => p.uid === uid);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= d.photos.length) return;
     const next = [...d.photos];
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
     d.photos = next;
     renderGrid();
+  }
+
+  // ---- trascinamento con Pointer Events: funziona con mouse, dita e penna ----
+  // Mouse: il trascinamento parte dopo pochi pixel di movimento.
+  // Touch: parte dopo una pressione di ~250 ms (così lo scorrimento normale della pagina resta libero).
+  function onPointerDown(e) {
+    if (drag || e.button > 0) return;
+    if (e.target.closest('button')) return;
+    const thumb = e.currentTarget;
+    press = { thumb, pointerId: e.pointerId, x: e.clientX, y: e.clientY, type: e.pointerType };
+    if (e.pointerType === 'mouse') e.preventDefault(); // niente selezione testo
+    if (e.pointerType !== 'mouse') {
+      thumb.classList.add('is-pressing');
+      pressTimer = setTimeout(() => { pressTimer = null; if (press) startDrag(press.x, press.y); }, 250);
+    }
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+  }
+
+  function onPointerMove(e) {
+    if (!press || e.pointerId !== press.pointerId) return;
+    if (!drag) {
+      const dist = Math.hypot(e.clientX - press.x, e.clientY - press.y);
+      if (press.type === 'mouse') {
+        if (dist > 5) startDrag(e.clientX, e.clientY);
+      } else if (dist > 10) {
+        // il dito si è mosso prima della pressione lunga: è uno scorrimento, non un trascinamento
+        cleanupPress();
+        return;
+      } else {
+        press.x = e.clientX; press.y = e.clientY;
+      }
+      if (!drag) return;
+    }
+    e.preventDefault();
+    drag.x = e.clientX; drag.y = e.clientY;
+    positionGhost();
+    updateTarget();
+  }
+
+  function startDrag(x, y) {
+    const thumb = press.thumb;
+    thumb.classList.remove('is-pressing');
+    const rect = thumb.getBoundingClientRect();
+    const ghost = thumb.cloneNode(true);
+    ghost.classList.add('admin-thumb-ghost');
+    ghost.classList.remove('is-cover');
+    ghost.style.width = rect.width + 'px';
+    ghost.style.height = rect.height + 'px';
+    document.body.appendChild(ghost);
+    thumb.classList.add('is-dragging');
+    document.body.classList.add('admin-sorting');
+    drag = { thumb, ghost, offX: x - rect.left, offY: y - rect.top, x, y, raf: 0 };
+    if (navigator.vibrate && press.type !== 'mouse') navigator.vibrate(15);
+    // blocca lo scorrimento della pagina col dito mentre si trascina
+    positionGhost();
+    drag.raf = requestAnimationFrame(autoScroll);
+  }
+
+  function positionGhost() {
+    drag.ghost.style.transform = `translate(${drag.x - drag.offX}px, ${drag.y - drag.offY}px) scale(1.04)`;
+  }
+
+  function updateTarget() {
+    const under = document.elementFromPoint(drag.x, drag.y);
+    const target = under && under.closest('.admin-thumb');
+    if (!target || target === drag.thumb || target.parentNode !== grid) return;
+    const items = [...grid.children];
+    const from = items.indexOf(drag.thumb);
+    const to = items.indexOf(target);
+    if (from < to) grid.insertBefore(drag.thumb, target.nextSibling);
+    else grid.insertBefore(drag.thumb, target);
+    syncCover();
+  }
+
+  function syncCover() {
+    [...grid.children].forEach((t, i) => t.classList.toggle('is-cover', i === 0));
+  }
+
+  function autoScroll() {
+    if (!drag) return;
+    const edge = 70;
+    let dy = 0;
+    if (drag.y < edge) dy = -Math.ceil((edge - drag.y) / 6);
+    else if (drag.y > window.innerHeight - edge) dy = Math.ceil((drag.y - (window.innerHeight - edge)) / 6);
+    if (dy) { window.scrollBy(0, dy); updateTarget(); }
+    drag.raf = requestAnimationFrame(autoScroll);
+  }
+
+  function onPointerUp(e) {
+    if (!press || e.pointerId !== press.pointerId) return;
+    if (drag) finishDrag(true);
+    cleanupPress();
+  }
+
+  function onPointerCancel(e) {
+    if (!press || e.pointerId !== press.pointerId) return;
+    if (drag) finishDrag(false);
+    cleanupPress();
+  }
+
+  function finishDrag(commit) {
+    const { thumb, ghost, raf } = drag;
+    cancelAnimationFrame(raf);
+    ghost.remove();
+    thumb.classList.remove('is-dragging');
+    document.body.classList.remove('admin-sorting');
+    if (commit) {
+      // il nuovo ordine è quello visibile nella griglia
+      const byUid = new Map(d.photos.map((p) => [p.uid, p]));
+      const ordered = [...grid.children].map((t) => byUid.get(t.getAttribute('data-uid'))).filter(Boolean);
+      if (ordered.length === d.photos.length) d.photos = ordered;
+    }
+    drag = null;
+    renderGrid();
+  }
+
+  function cleanupPress() {
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+    if (press) press.thumb.classList.remove('is-pressing');
+    press = null;
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('pointercancel', onPointerCancel);
   }
 
   function removeImage(uid) {
