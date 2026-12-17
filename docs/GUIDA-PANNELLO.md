@@ -65,7 +65,16 @@ smetteranno di funzionare: confermate solo se siete sicuri.
 - Non serve ridimensionarle prima di caricarle: il pannello le ottimizza da
   solo.
 - Evitate foto molto scure, sfocate o con watermark di altri siti/annunci.
-- La prima foto nell'ordine di caricamento è di solito quella di copertina.
+- La **prima foto è la copertina** (bordo rosso, etichetta «Copertina»).
+
+**Cambiare l'ordine delle foto:**
+
+- Dal computer: cliccate una foto e trascinatela nella nuova posizione.
+- Dal telefono: tenete il dito premuto sulla foto per un attimo finché si
+  stacca, poi trascinatela dove volete.
+- In alternativa usate le frecce **‹ ›** sotto ogni foto per spostarla di un
+  posto prima o dopo.
+- Il nuovo ordine va online quando premete **Salva**.
 
 ## Modificare una moto
 
